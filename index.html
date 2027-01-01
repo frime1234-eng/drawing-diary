@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ko" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="color-scheme" content="light">
+<title>말하는 그림일기장</title>
+<meta name="description" content="그리고, 말하고, 모으는 6살 꼬마 화가의 그림일기장 — 오프라인에서도 열리는 태블릿 가로 웹앱">
+<meta name="theme-color" content="#FFE8A3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="그림일기장">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script>
+/* PWA: 서비스워커 등록 (오프라인 캐시). 앱 로직과는 무관하다. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}
+</script>
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ============ 홈 ============ -->
+  <section id="screen-home" class="screen screen-home active" aria-label="홈">
+    <header class="topbar home-top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">🎨</span>
+        <div class="brand-text">
+          <h1>말하는 그림일기장</h1>
+          <p>그리고, 말하고, 모으는 꼬마 화가의 놀이터</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="count-chip" id="home-count" title="일기장에 저장한 그림">🖼 그림 0장</span>
+        <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
+      </div>
+    </header>
+
+    <main class="home-grid">
+      <button class="mode-card mode-free" type="button" data-action="open-free">
+        <span class="card-tape" aria-hidden="true"></span>
+        <span class="mode-icon" aria-hidden="true">🎨</span>
+        <span class="mode-title">자유 도화지</span>
+        <span class="mode-desc">크레파스, 색연필, 수채물감, 무지개펜, 스티커!</span>
+        <span class="mode-go">그리러 가기 →</span>
+      </button>
+
+      <button class="mode-card mode-coloring" type="button" data-action="open-coloring">
+        <span class="card-tape" aria-hidden="true"></span>
+        <span class="mode-icon" aria-hidden="true">🖍️</span>
+        <span class="mode-title">밑그림 색칠놀이</span>
+        <span class="mode-desc">고양이, 공룡, 케이크… 12가지 밑그림에 색칠해요</span>
+        <span class="mode-go">색칠하러 가기 →</span>
+      </button>
+
+      <button class="mode-card mode-squiggle" type="button" data-action="open-squiggle">
+        <span class="card-tape" aria-hidden="true"></span>
+        <span class="mode-icon" aria-hidden="true">🌀</span>
+        <span class="mode-title">상상 이어 그리기</span>
+        <span class="mode-desc">이 모양은 뭘까? 상상해서 이어서 그려 봐요</span>
+        <span class="mode-go">이어 그리기 →</span>
+      </button>
+
+      <button class="mode-card mode-roulette" type="button" data-action="open-roulette">
+        <span class="card-tape" aria-hidden="true"></span>
+        <span class="mode-icon" aria-hidden="true">🎲</span>
+        <span class="mode-title">오늘 뭐 그릴까?</span>
+        <span class="mode-desc">주제 룰렛을 돌려 재미있는 그림 주제를 뽑아요</span>
+        <span class="mode-go">룰렛 돌리기 →</span>
+      </button>
+
+      <button class="mode-card mode-gallery" type="button" data-action="open-gallery">
+        <span class="card-tape" aria-hidden="true"></span>
+        <span class="mode-icon" aria-hidden="true">🖼️</span>
+        <span class="mode-title">내 그림 전시관</span>
+        <span class="mode-desc">그린 그림을 모아 보고, 읽어 주고, PNG로 저장해요</span>
+        <span class="mode-go">전시관 가기 →</span>
+      </button>
+    </main>
+  </section>
+
+  <!-- ============ 그리기 ============ -->
+  <section id="screen-draw" class="screen screen-draw" aria-label="그리기">
+    <header class="topbar draw-top">
+      <button id="draw-back" class="pill-btn back-btn" type="button">← 홈</button>
+      <div class="draw-title-wrap">
+        <h2 id="draw-title">자유 도화지</h2>
+        <span id="draw-topic-badge" class="topic-badge hidden"></span>
+      </div>
+      <div class="draw-actions">
+        <button id="reroll-btn" class="pill-btn soft hidden" type="button">🔄 다른 모양</button>
+        <button id="template-back-btn" class="pill-btn soft hidden" type="button">🖼 다른 그림</button>
+        <button id="undo-btn" class="icon-btn" type="button" aria-label="되돌리기" title="되돌리기" disabled>↩</button>
+        <button id="redo-btn" class="icon-btn" type="button" aria-label="다시하기" title="다시하기" disabled>↪</button>
+        <button id="clear-btn" class="pill-btn danger-soft" type="button">🧽 다 지우기</button>
+        <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
+        <button id="save-btn" class="pill-btn primary save-glow" type="button">✨ 다 그렸어요!</button>
+      </div>
+    </header>
+
+    <div class="draw-body">
+      <aside class="tool-rail" id="tool-rail" aria-label="그리기 도구">
+        <div class="rail-tabs" role="tablist">
+          <button class="rail-tab active" type="button" role="tab" data-tab="draw" aria-selected="true">🖍 그리기</button>
+          <button class="rail-tab" type="button" role="tab" data-tab="sticker" aria-selected="false">⭐ 스티커</button>
+        </div>
+
+        <div class="rail-panel" id="panel-draw">
+          <div class="rail-label">그리기 도구</div>
+          <div class="tool-grid" id="brush-grid"></div>
+
+          <div class="rail-label">굵기</div>
+          <div class="size-row" id="size-row"></div>
+
+          <div class="rail-label">색깔</div>
+          <div class="color-grid" id="color-grid"></div>
+
+          <div class="rail-label">종이</div>
+          <div class="paper-row" id="paper-row"></div>
+        </div>
+
+        <div class="rail-panel hidden" id="panel-sticker">
+          <div class="rail-label">스티커를 고르고 도화지를 톡! 누르세요</div>
+          <div class="sticker-grid" id="sticker-grid"></div>
+          <button id="sticker-back-tab" class="pill-btn soft full-btn" type="button">🖍 그리기로 돌아가기</button>
+        </div>
+      </aside>
+
+      <div class="stage-wrap" id="stage-wrap">
+        <div class="canvas-frame" id="canvas-frame">
+          <div class="paper paper-white" id="paper"></div>
+          <canvas id="starter-canvas" aria-hidden="true"></canvas>
+          <canvas id="draw-canvas" aria-label="그림 도화지"></canvas>
+          <div class="template-layer" id="template-layer" aria-hidden="true"></div>
+        </div>
+        <div class="hint-bubble hidden" id="hint-bubble">이 모양은 뭘까? 이어서 그려 볼까? ✏️</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 밑그림 고르기 ============ -->
+  <section id="screen-templates" class="screen screen-templates" aria-label="밑그림 고르기">
+    <header class="topbar">
+      <button id="templates-back" class="pill-btn back-btn" type="button">← 홈</button>
+      <div class="screen-title-wrap">
+        <h2>밑그림 색칠놀이</h2>
+        <p class="screen-sub">어떤 그림을 색칠할까?</p>
+      </div>
+      <div class="draw-actions">
+        <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
+      </div>
+    </header>
+    <main class="template-grid" id="template-grid"></main>
+  </section>
+
+  <!-- ============ 주제 룰렛 ============ -->
+  <section id="screen-roulette" class="screen screen-roulette" aria-label="주제 룰렛">
+    <header class="topbar">
+      <button id="roulette-back" class="pill-btn back-btn" type="button">← 홈</button>
+      <div class="screen-title-wrap">
+        <h2>오늘 뭐 그릴까?</h2>
+        <p class="screen-sub">룰렛을 돌려 오늘의 그림 주제를 뽑아 봐요</p>
+      </div>
+      <div class="draw-actions">
+        <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
+      </div>
+    </header>
+    <main class="roulette-body">
+      <div class="wheel-area">
+        <div class="wheel-stage">
+          <div class="wheel-pointer" aria-hidden="true"></div>
+          <div class="wheel-wrap" id="wheel-wrap"></div>
+        </div>
+        <button id="spin-btn" class="btn primary big-btn" type="button">🎲 룰렛 돌리기!</button>
+      </div>
+      <div class="result-card" id="result-card">
+        <div class="result-emoji" id="result-emoji" aria-hidden="true">🎁</div>
+        <div class="result-label" id="result-label">아직 주제를 안 뽑았어요</div>
+        <p class="result-topic" id="result-topic">룰렛을 돌려 보세요!</p>
+        <div class="result-actions">
+          <button id="draw-topic-btn" class="btn primary big-btn" type="button" disabled>🖍 이거 그릴래요!</button>
+          <button id="spin-again-btn" class="btn soft big-btn" type="button" disabled>🔄 다시 돌리기</button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ============ 내 그림 전시관 ============ -->
+  <section id="screen-gallery" class="screen screen-gallery" aria-label="내 그림 전시관">
+    <header class="topbar">
+      <button id="gallery-back" class="pill-btn back-btn" type="button">← 홈</button>
+      <div class="screen-title-wrap">
+        <h2>내 그림 전시관</h2>
+        <p class="screen-sub" id="gallery-sub">그린 그림들을 구경해 볼까?</p>
+      </div>
+      <div class="draw-actions">
+        <div id="badge-shelf" class="badge-shelf" aria-label="모은 배지"></div>
+        <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
+      </div>
+    </header>
+    <div class="gallery-scroll" id="gallery-scroll">
+      <div class="gallery-grid" id="gallery-grid"></div>
+      <div class="gallery-empty hidden" id="gallery-empty">
+        <div class="empty-art" aria-hidden="true">🖼️</div>
+        <h3>아직 전시된 그림이 없어요!</h3>
+        <p>첫 번째 그림을 그리러 가 볼까요?</p>
+        <button id="empty-draw-btn" class="btn primary big-btn" type="button">🎨 첫 그림 그리러 가기</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ 공통 확인 모달 ============ -->
+<div id="modal-confirm" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal confirm-modal">
+    <div class="confirm-emoji" id="confirm-emoji" aria-hidden="true">🧽</div>
+    <h3 id="confirm-title">정말 다 지울까?</h3>
+    <p id="confirm-msg">그린 그림이 모두 사라져요.</p>
+    <div class="modal-btns">
+      <button id="confirm-cancel" class="btn ghost" type="button">아니야</button>
+      <button id="confirm-ok" class="btn danger" type="button">응, 지울래!</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 저장 모달 ============ -->
+<div id="modal-save" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-modal-title">
+  <div class="modal save-modal">
+    <button class="modal-x" id="save-close" type="button" aria-label="닫기">✖</button>
+    <h3 class="modal-title" id="save-modal-title">✨ 다 그렸구나! 일기장에 저장해 볼까?</h3>
+    <div class="save-layout">
+      <div class="save-preview">
+        <img id="save-preview-img" alt="내 그림 미리보기">
+        <span class="preview-tape" aria-hidden="true"></span>
+      </div>
+      <div class="save-form">
+        <label class="field-label" for="title-input">그림 제목</label>
+        <div class="title-row">
+          <input id="title-input" type="text" maxlength="30" placeholder="그림 제목을 적어 보세요" autocomplete="off" enterkeyhint="done">
+          <button id="mic-btn" class="mic-btn" type="button" aria-label="말로 제목 쓰기"><span class="mic-icon" aria-hidden="true">🎤</span><span id="mic-label">말로 쓰기</span></button>
+        </div>
+        <div id="mic-status" class="mic-status" aria-live="polite"></div>
+        <div class="field-label">빠른 제목</div>
+        <div id="quick-titles" class="quick-titles"></div>
+        <div class="save-actions">
+          <button id="save-cancel" class="btn ghost" type="button">취소</button>
+          <button id="save-confirm" class="btn primary" type="button">💾 일기장에 저장!</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 저장 완료 / 배지 보상 ============ -->
+<div id="modal-reward" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reward-title">
+  <div class="modal reward-modal">
+    <div class="confetti" id="confetti" aria-hidden="true"></div>
+    <div class="reward-emoji" id="reward-emoji" aria-hidden="true">🎨</div>
+    <div class="reward-badge hidden" id="reward-badge">첫 화가</div>
+    <h3 id="reward-title">첫 번째 그림을 완성했어요!</h3>
+    <p id="reward-msg">일기장에 쏙 저장했어요!</p>
+    <div class="modal-btns">
+      <button id="reward-again" class="btn ghost" type="button">🎨 또 그리기</button>
+      <button id="reward-gallery" class="btn soft" type="button">🖼 전시관 보기</button>
+      <button id="reward-home" class="btn primary" type="button">🏠 홈으로</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 그림 크게 보기 ============ -->
+<div id="modal-viewer" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+  <div class="modal viewer-modal">
+    <button class="modal-x" id="viewer-close" type="button" aria-label="닫기">✖</button>
+    <div class="viewer-layout">
+      <div class="viewer-img-wrap">
+        <img id="viewer-img" alt="저장한 그림">
+      </div>
+      <div class="viewer-info">
+        <h3 id="viewer-title">그림 제목</h3>
+        <div class="viewer-meta" id="viewer-meta"></div>
+        <p class="viewer-topic" id="viewer-topic"></p>
+        <div class="viewer-actions">
+          <button id="viewer-read" class="btn sky big-btn" type="button">🔊 읽어 주기</button>
+          <button id="viewer-export" class="btn soft big-btn" type="button">⬇ PNG 내려받기</button>
+          <button id="viewer-delete" class="btn danger-soft big-btn" type="button">🗑 지우기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

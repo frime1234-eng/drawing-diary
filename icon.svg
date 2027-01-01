@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE680"/>
+      <stop offset="1" stop-color="#FFB93B"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="86" cy="84" r="30" fill="#FFFDF4" opacity=".35"/>
+  <circle cx="436" cy="424" r="40" fill="#FFFDF4" opacity=".28"/>
+
+  <!-- 스케치북 -->
+  <g transform="rotate(-4 256 272)">
+    <rect x="92" y="128" width="328" height="292" rx="26" fill="#FFFDF4" stroke="#3A2A12" stroke-width="13"/>
+    <!-- 고리 -->
+    <g fill="#FF6B4A" stroke="#3A2A12" stroke-width="8">
+      <rect x="136" y="98" width="15" height="48" rx="7.5"/>
+      <rect x="190" y="98" width="15" height="48" rx="7.5"/>
+      <rect x="244" y="98" width="15" height="48" rx="7.5"/>
+      <rect x="298" y="98" width="15" height="48" rx="7.5"/>
+      <rect x="352" y="98" width="15" height="48" rx="7.5"/>
+    </g>
+    <!-- 무지개 -->
+    <g fill="none" stroke-width="19" stroke-linecap="round">
+      <path d="M 392 366 A 136 136 0 0 0 120 366" stroke="#F0443B"/>
+      <path d="M 366 366 A 110 110 0 0 0 146 366" stroke="#FF9F1C"/>
+      <path d="M 340 366 A 84 84 0 0 0 172 366" stroke="#7ED321"/>
+      <path d="M 314 366 A 58 58 0 0 0 198 366" stroke="#1E9BF0"/>
+    </g>
+    <!-- 웃는 별 -->
+    <g transform="translate(176 214)">
+      <path d="M 0 -34 L 11 -10 L 37 -7 L 18 12 L 23 38 L 0 25 L -23 38 L -18 12 L -37 -7 L -11 -10 Z" fill="#FFD93D" stroke="#3A2A12" stroke-width="8" stroke-linejoin="round"/>
+      <circle cx="-10" cy="0" r="4.5" fill="#3A2A12"/>
+      <circle cx="10" cy="0" r="4.5" fill="#3A2A12"/>
+      <path d="M -9 10 Q 0 19 9 10" fill="none" stroke="#3A2A12" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- 크레파스 -->
+  <g transform="translate(408 336) rotate(30)">
+    <rect x="-32" y="-108" width="64" height="200" rx="18" fill="#F0443B" stroke="#3A2A12" stroke-width="13"/>
+    <path d="M -32 -108 L 0 -158 L 32 -108 Z" fill="#FFC6AE" stroke="#3A2A12" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M -31 -52 L 31 -52" stroke="#3A2A12" stroke-width="10" stroke-linecap="round"/>
+    <path d="M -31 30 L 31 30" stroke="#3A2A12" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="0" cy="-12" r="13" fill="#FFE680" stroke="#3A2A12" stroke-width="8"/>
+  </g>
+</svg>
