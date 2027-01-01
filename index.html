@@ -56,7 +56,7 @@ if ('serviceWorker' in navigator) {
         <span class="card-tape" aria-hidden="true"></span>
         <span class="mode-icon" aria-hidden="true">🖍️</span>
         <span class="mode-title">밑그림 색칠놀이</span>
-        <span class="mode-desc">고양이, 공룡, 케이크… 12가지 밑그림에 색칠해요</span>
+        <span class="mode-desc">고양이, 공룡, 케이크… 100장 밑그림에 색칠해요</span>
         <span class="mode-go">색칠하러 가기 →</span>
       </button>
 
@@ -64,7 +64,7 @@ if ('serviceWorker' in navigator) {
         <span class="card-tape" aria-hidden="true"></span>
         <span class="mode-icon" aria-hidden="true">🌀</span>
         <span class="mode-title">상상 이어 그리기</span>
-        <span class="mode-desc">이 모양은 뭘까? 상상해서 이어서 그려 봐요</span>
+        <span class="mode-desc">선·점·도형 100가지 시작 모양을 이어서 그려요</span>
         <span class="mode-go">이어 그리기 →</span>
       </button>
 
@@ -140,7 +140,11 @@ if ('serviceWorker' in navigator) {
           <canvas id="draw-canvas" aria-label="그림 도화지"></canvas>
           <div class="template-layer" id="template-layer" aria-hidden="true"></div>
         </div>
-        <div class="hint-bubble hidden" id="hint-bubble">이 모양은 뭘까? 이어서 그려 볼까? ✏️</div>
+        <div class="squiggle-bar hidden" id="squiggle-bar">
+          <div class="sq-chips" id="sq-chips"></div>
+          <span class="sq-index" id="sq-index">1 / 100</span>
+          <span class="hint-bubble" id="hint-bubble">이 모양은 뭘까? 이어서 그려 볼까? ✏️</span>
+        </div>
       </div>
     </div>
   </section>
@@ -151,12 +155,16 @@ if ('serviceWorker' in navigator) {
       <button id="templates-back" class="pill-btn back-btn" type="button">← 홈</button>
       <div class="screen-title-wrap">
         <h2>밑그림 색칠놀이</h2>
-        <p class="screen-sub">어떤 그림을 색칠할까?</p>
+        <p class="screen-sub">어떤 그림을 색칠할까? (CC0 무료 도안 100장)</p>
       </div>
       <div class="draw-actions">
         <button class="icon-btn sound-btn" type="button" aria-label="소리 켜기 끄기" aria-pressed="true"><span class="sound-icon" aria-hidden="true">🔊</span></button>
       </div>
     </header>
+    <div class="tpl-toolbar">
+      <div class="chip-row" id="tpl-chips" role="tablist" aria-label="밑그림 분류"></div>
+      <span class="count-chip tpl-count" id="tpl-count">모두 100장</span>
+    </div>
     <main class="template-grid" id="template-grid"></main>
   </section>
 
@@ -299,6 +307,7 @@ if ('serviceWorker' in navigator) {
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="squiggles.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

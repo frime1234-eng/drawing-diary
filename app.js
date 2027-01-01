@@ -1,8 +1,9 @@
 /* =========================================================================
-   말하는 그림일기장 v1.0.0
+   말하는 그림일기장 v1.1.0
    - 6살 꼬마 화가를 위한 태블릿 가로형 그림일기 PWA (오프라인 동작)
-   - 그리기(자유 도화지 · 밑그림 색칠놀이 · 상상 이어 그리기 · 주제 룰렛)
+   - 그리기(자유 도화지 · 밑그림 색칠놀이 100장 · 상상 이어 그리기 100개 · 주제 룰렛)
    - 저장(IndexedDB) · 내 그림 전시관(TTS 읽어주기 · PNG 내려받기)
+   - 도화지가 화면을 거의 꽉 채우도록 프레임 비율에 맞춰 논리 높이(H)가 바뀐다.
    ========================================================================= */
 (function () {
   'use strict';
@@ -219,6 +220,13 @@
       <path d="M 240 212 L 252 224" stroke-width="4"/><path d="M 272 224 L 284 212" stroke-width="4"/>
       <path d="M 150 240 L 162 228" stroke-width="4"/><path d="M 232 240 L 244 228" stroke-width="4"/>` }
   ];
+
+  /* 원본 12종의 분류 (v1.1.0: 100장 카테고리 필터용) */
+  const TEMPLATE_CAT = {
+    cat: '동물', dog: '동물', rabbit: '동물', dino: '공룡·바다', butterfly: '자연·꽃', flower: '자연·꽃',
+    car: '탈것·우주', plane: '탈것·우주', house: '판타지·집', crown: '판타지·집', castle: '판타지·집', cake: '음식·기타'
+  };
+  TEMPLATES.forEach((t) => { t.cat = TEMPLATE_CAT[t.id] || '동물'; t.kind = 'builtin'; });
 
   /* 룰렛 주제 20종 */
   const TOPICS = [
@@ -449,6 +457,14 @@
     redo: [],
     drawing: null,
     lastStarter: null,
+    logicalH: 900,
+    rs: 1.5,
+    tplCat: '전체',
+    tplList: [],
+    catalogState: 'idle',
+    catalogWaiters: [],
+    sqCat: '전체',
+    sqIdx: 0,
     wheelTopics: [],
     wheelRot: 0,
     spinning: false,
@@ -525,19 +541,27 @@
     S.mode = 'squiggle';
     S.paper = 'white'; applyPaperUI();
     $('#reroll-btn').classList.remove('hidden');
-    $('#hint-bubble').classList.remove('hidden');
+    $('#squiggle-bar').classList.remove('hidden');
     $('#stage-wrap').classList.add('has-hint');
     updateDrawHeader();
-    drawStarterShape();
+    drawStarterShape(pickStarterInCat(S.sqCat, S.sqIdx));
     showScreen('draw');
+    requestAnimationFrame(fitCanvasFrame);
     Voice.guide('04', '이 모양은 뭘까? 상상해서 이어서 그려 봐!');
+  }
+  function templateMarkup(tpl) {
+    if (tpl.kind === 'builtin') {
+      const b = tplById(tpl);
+      if (b) return tplSvg(b, 'currentColor');
+    }
+    return `<img class="tpl-img" src="${escapeHtml(tpl.file)}" alt="" draggable="false">`;
   }
   function openColoring(tpl) {
     startFreshSession();
     S.mode = 'coloring';
     S.template = tpl;
     S.paper = 'white'; applyPaperUI();
-    $('#template-layer').innerHTML = tplSvg(tpl, 'currentColor');
+    $('#template-layer').innerHTML = templateMarkup(tpl);
     $('#template-back-btn').classList.remove('hidden');
     updateDrawHeader();
     showScreen('draw');
@@ -555,7 +579,7 @@
     showScreen('draw');
     Voice.topic(topic);
   }
-  function openTemplates() { showScreen('templates'); }
+  function openTemplates() { showScreen('templates'); renderTemplateGrid(); }
   function openRoulette() {
     showScreen('roulette');
     Voice.guide('05', '두구 두구! 오늘의 그림 주제를 뽑아 볼까?');
@@ -606,7 +630,10 @@
   }, { passive: true });
 
   /* ---------------------------------------------------------------- 그리기: 캔버스/해상도 */
-  const W = 1200, H = 900, RS = 1.5, PW = Math.round(W * RS), PH = Math.round(H * RS);
+  /* 도화지는 화면(스테이지)을 거의 꽉 채운다. 가로 논리 폭 W=1200 은 고정하고,
+     논리 높이 H 를 현재 프레임 비율에 맞춰 바꿔 왜곡·여백을 없앤다. */
+  const W = 1200;
+  let H = 900, RS = 1.5, PW = Math.round(W * RS), PH = Math.round(H * RS);
   const drawCanvas = $('#draw-canvas');
   const starterCanvas = $('#starter-canvas');
   const dctx = drawCanvas.getContext('2d');
@@ -615,18 +642,44 @@
   starterCanvas.width = PW; starterCanvas.height = PH;
   dctx.setTransform(RS, 0, 0, RS, 0, 0);
 
+  function targetRS() { return Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 1)); }
+  function applyCanvasMetrics() {
+    RS = targetRS();
+    PW = Math.round(W * RS); PH = Math.round(H * RS);
+    drawCanvas.width = PW; drawCanvas.height = PH;
+    starterCanvas.width = PW; starterCanvas.height = PH;
+    dctx.setTransform(RS, 0, 0, RS, 0, 0);
+    sctx.setTransform(RS, 0, 0, RS, 0, 0);
+    renderAll();
+    if (S.mode === 'squiggle') drawStarterShape();
+  }
   function fitCanvasFrame() {
     const wrap = $('#stage-wrap'); const frame = $('#canvas-frame');
     if (!wrap || !frame) return;
     const w = wrap.clientWidth; const h = wrap.clientHeight;
     if (!w || !h) return;
     const hint = wrap.classList.contains('has-hint') ? 42 : 0;
-    const availW = Math.max(120, w - 6);
-    const availH = Math.max(90, h - hint - 6);
-    let fw = Math.min(availW, availH * 4 / 3);
-    let fh = fw * 3 / 4;
-    frame.style.width = Math.floor(fw) + 'px';
-    frame.style.height = Math.floor(fh) + 'px';
+    const fw = Math.max(200, Math.floor(w));
+    const fh = Math.max(150, Math.floor(h - hint));
+    frame.style.width = fw + 'px';
+    frame.style.height = fh + 'px';
+    const newH = Math.round(W * fh / fw);
+    const nRS = targetRS();
+    const changedH = Math.abs(newH - H) > 0.5;
+    if (changedH) {
+      const f = newH / H;
+      for (const op of S.ops) {
+        if (op.t === 'sticker') op.y *= f;
+        else if (op.points) for (const pt of op.points) pt.y *= f;
+      }
+      if (S.drawing && S.drawing.op && S.drawing.op.points) for (const pt of S.drawing.op.points) pt.y *= f;
+      H = newH;
+      S.logicalH = H;
+    }
+    const needW = Math.round(W * nRS), needH = Math.round(H * nRS);
+    if (changedH || Math.abs(nRS - RS) > 0.01 || drawCanvas.width !== needW || drawCanvas.height !== needH) {
+      applyCanvasMetrics();
+    }
   }
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(() => fitCanvasFrame());
@@ -771,7 +824,7 @@
     const badge = $('#draw-topic-badge'); badge.textContent = ''; badge.classList.add('hidden');
     $('#template-back-btn').classList.add('hidden');
     $('#reroll-btn').classList.add('hidden');
-    $('#hint-bubble').classList.add('hidden');
+    $('#squiggle-bar').classList.add('hidden');
     $('#stage-wrap').classList.remove('has-hint');
     selectBrush(S.lastBrush || 'crayon');
     $$('#sticker-grid .sticker-btn').forEach((x) => x.classList.remove('active'));
@@ -1050,50 +1103,64 @@
     });
   });
 
-  /* ---------------------------------------------------------------- 상상 이어 그리기: 시작 모양 */
-  function drawStarterShape() {
+  /* ---------------------------------------------------------------- 상상 이어 그리기: 시작 모양 100개 */
+  const SQ = Array.isArray(window.DD_SQUIGGLES) ? window.DD_SQUIGGLES : [];
+  const SQ_CATS = ['전체', '선', '점', '도형', '복합'];
+  function sqPool(cat) {
+    const idx = [];
+    SQ.forEach((it, i) => { if (!cat || cat === '전체' || it.cat === cat) idx.push(i); });
+    return idx;
+  }
+  function pickStarterInCat(cat, avoidIdx) {
+    const pool = sqPool(cat);
+    if (!pool.length) return 0;
+    let pick = pool[Math.floor(Math.random() * pool.length)];
+    let guard = 0;
+    while (pool.length > 1 && pick === avoidIdx && guard++ < 40) pick = pool[Math.floor(Math.random() * pool.length)];
+    return pick;
+  }
+  function buildSquiggleChips() {
+    const row = $('#sq-chips'); if (!row) return;
+    row.innerHTML = '';
+    SQ_CATS.forEach((cat) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.sqCat = cat; b.textContent = cat;
+      b.addEventListener('click', () => {
+        Sfx.tap();
+        S.sqCat = cat;
+        S.ops = []; S.redo = []; clearDrawCanvas(); updateHistoryButtons();
+        drawStarterShape(pickStarterInCat(cat, S.sqIdx));
+        Sfx.pop();
+      });
+      row.appendChild(b);
+    });
+  }
+  function updateSquiggleUI() {
+    const item = SQ[S.sqIdx];
+    const idxEl = $('#sq-index');
+    if (idxEl) idxEl.textContent = `${S.sqIdx + 1} / ${SQ.length}`;
+    const hintEl = $('#hint-bubble');
+    if (hintEl && item) hintEl.textContent = item.hint;
+    $$('#sq-chips .chip').forEach((b) => b.classList.toggle('active', b.dataset.sqCat === S.sqCat));
+  }
+  function drawStarterShape(idx) {
     clearStarter();
+    if (!SQ.length) return;
+    if (typeof idx === 'number' && idx >= 0 && idx < SQ.length) S.sqIdx = idx;
+    const item = SQ[S.sqIdx] || SQ[0];
+    const sc = Math.min(W / 1200, H / 900);
     sctx.save();
     sctx.setTransform(RS, 0, 0, RS, 0, 0);
-    sctx.lineCap = 'round'; sctx.lineJoin = 'round';
-    sctx.strokeStyle = '#4956D6'; sctx.lineWidth = 18;
-    const kinds = ['wave', 'spiral', 'arc', 'zigzag', 'loop', 'bumps'];
-    let k; let guard = 0;
-    do { k = kinds[Math.floor(Math.random() * kinds.length)]; guard++; } while (k === S.lastStarter && guard < 20);
-    S.lastStarter = k;
-    sctx.beginPath();
-    if (k === 'wave') {
-      sctx.moveTo(170, 560);
-      sctx.bezierCurveTo(330, 380, 420, 560, 560, 470);
-      sctx.bezierCurveTo(700, 380, 760, 560, 940, 450);
-    } else if (k === 'spiral') {
-      const cx = 600, cy = 460; let r = 14, a = 0;
-      sctx.moveTo(cx + r, cy);
-      for (let i = 0; i < 130; i++) { a += 0.22; r += 1.7; sctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
-    } else if (k === 'arc') {
-      sctx.moveTo(270, 600); sctx.quadraticCurveTo(600, 120, 930, 600);
-    } else if (k === 'zigzag') {
-      sctx.moveTo(210, 560); sctx.lineTo(390, 330); sctx.lineTo(560, 540); sctx.lineTo(740, 320); sctx.lineTo(950, 540);
-    } else if (k === 'loop') {
-      sctx.moveTo(200, 520);
-      sctx.bezierCurveTo(330, 420, 400, 520, 500, 480);
-      sctx.bezierCurveTo(620, 430, 660, 300, 560, 300);
-      sctx.bezierCurveTo(460, 300, 470, 470, 600, 500);
-      sctx.bezierCurveTo(740, 530, 830, 440, 980, 470);
-    } else {
-      sctx.moveTo(230, 520);
-      sctx.quadraticCurveTo(300, 400, 380, 500);
-      sctx.quadraticCurveTo(450, 380, 540, 490);
-      sctx.quadraticCurveTo(620, 370, 710, 490);
-      sctx.quadraticCurveTo(790, 400, 900, 510);
-    }
-    sctx.stroke();
+    sctx.translate((W - 1200 * sc) / 2, (H - 900 * sc) / 2);
+    sctx.scale(sc, sc);
+    item.draw(sctx);
     sctx.restore();
+    updateSquiggleUI();
   }
   $('#reroll-btn').addEventListener('click', () => {
     const doReroll = () => {
       S.ops = []; S.redo = []; clearDrawCanvas(); updateHistoryButtons();
-      drawStarterShape(); Sfx.pop(); toast('새로운 모양이 나왔어요!');
+      drawStarterShape(pickStarterInCat(S.sqCat, S.sqIdx)); Sfx.pop(); toast('새로운 모양이 나왔어요!');
     };
     if (S.ops.length > 0) {
       Voice.guide('12', '다른 모양으로 바꿀까? 지금 그린 그림은 지워져요.');
@@ -1101,26 +1168,86 @@
     } else doReroll();
   });
 
-  /* ---------------------------------------------------------------- 밑그림 색칠놀이 */
+  /* ---------------------------------------------------------------- 밑그림 색칠놀이 (100장) */
+  const TPL_CATS = ['전체', '동물', '공룡·바다', '자연·꽃', '탈것·우주', '판타지·집', '음식·기타'];
+  const CAT_EMOJI = { '동물': '🐾', '공룡·바다': '🌊', '자연·꽃': '🌸', '탈것·우주': '🚀', '판타지·집': '🏰', '음식·기타': '🍎' };
+  const BUILTIN_TPL = new Map(TEMPLATES.map((t) => [t.id, t]));
+  function fallbackCatalog() {
+    const list = [];
+    TPL_CATS.slice(1).forEach((c) => TEMPLATES.filter((t) => t.cat === c).forEach((t) => list.push({ id: t.id, kind: 'builtin', title: t.name, emoji: t.emoji, category: c })));
+    return list;
+  }
+  function ensureCatalog() {
+    if (S.catalogState === 'ready') return Promise.resolve(S.tplList);
+    if (S.catalogState === 'loading') return new Promise((res) => S.catalogWaiters.push(res));
+    S.catalogState = 'loading';
+    return new Promise((res) => {
+      let done = false;
+      const finish = (list) => {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        S.tplList = list; S.catalogState = 'ready';
+        S.catalogWaiters.forEach((fn) => fn(list)); S.catalogWaiters = [];
+        res(list);
+      };
+      const timer = setTimeout(() => finish(fallbackCatalog()), 2600);
+      fetch('templates/catalog.json')
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('catalog'))))
+        .then((j) => {
+          const list = (j && Array.isArray(j.templates) ? j.templates : []).filter((t) => (t.kind === 'builtin' ? BUILTIN_TPL.has(t.id) : !!(t.file && t.thumb)));
+          finish(list.length ? list : fallbackCatalog());
+        })
+        .catch(() => finish(fallbackCatalog()));
+    });
+  }
+  function tplById(t) { return (t && t.kind === 'builtin') ? BUILTIN_TPL.get(t.id) : null; }
+  function tplTitle(t) { const b = tplById(t); return t.title || (b ? b.name : '밑그림'); }
+  function tplEmoji(t) { return t.emoji || CAT_EMOJI[t.category] || '🖍️'; }
+
   function tplSvg(t, stroke) {
     const ink = stroke || 'currentColor';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none" stroke="${ink}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${t.name} 밑그림">${t.body.split('@INK@').join(ink)}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" fill="none" stroke="${ink}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${t.name} 밑그림">${t.body.split('@INK@').join(ink)}</svg>`;
   }
-  function buildTemplateGrid() {
-    const grid = $('#template-grid'); grid.innerHTML = '';
-    TEMPLATES.forEach((t) => {
+  function buildTemplateChips() {
+    const row = $('#tpl-chips'); if (!row) return;
+    row.innerHTML = '';
+    TPL_CATS.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.tplCat = c; b.setAttribute('role', 'tab');
+      b.textContent = c === '전체' ? '전체' : `${CAT_EMOJI[c] || ''} ${c}`.trim();
+      b.addEventListener('click', () => { Sfx.tap(); S.tplCat = c; renderTemplateGrid(); });
+      row.appendChild(b);
+    });
+  }
+  async function renderTemplateGrid() {
+    const grid = $('#template-grid'); if (!grid) return;
+    const list = await ensureCatalog();
+    const shown = list.filter((t) => S.tplCat === '전체' || t.category === S.tplCat);
+    $$('#tpl-chips .chip').forEach((b) => { const on = b.dataset.tplCat === S.tplCat; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    const cnt = $('#tpl-count');
+    if (cnt) cnt.textContent = S.tplCat === '전체' ? `모두 ${list.length}장` : `${S.tplCat} ${shown.length}장 · 모두 ${list.length}장`;
+    grid.innerHTML = '';
+    shown.forEach((t) => {
       const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'template-card'; btn.dataset.template = t.id;
-      btn.innerHTML = tplSvg(t, 'currentColor') + `<span class="template-name">${t.emoji} ${t.name}</span>`;
+      btn.type = 'button'; btn.className = 'template-card'; btn.dataset.template = t.id; btn.dataset.category = t.category;
+      let thumb;
+      if (t.kind === 'builtin') {
+        const b = tplById(t);
+        thumb = `<span class="template-thumb">${b ? tplSvg(b, 'currentColor') : ''}</span>`;
+      } else {
+        thumb = `<span class="template-thumb"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+      }
+      btn.innerHTML = thumb + `<span class="template-name">${escapeHtml(tplEmoji(t))} ${escapeHtml(tplTitle(t))}</span>`;
       btn.addEventListener('click', () => {
         Sfx.pop();
+        const go = () => openColoring(t);
         if (S.mode === 'coloring' && S.template && S.template.id !== t.id && S.ops.length > 0) {
           openConfirm({
             emoji: '🖼', title: '다른 그림으로 바꿀까?', msg: '지금 색칠한 것이 사라져요.',
             okText: '응, 바꿀래!', cancelText: '아니야',
-            onOk: () => openColoring(t)
+            onOk: go
           });
-        } else openColoring(t);
+        } else go();
       });
       grid.appendChild(btn);
     });
@@ -1131,9 +1258,9 @@
       openConfirm({
         emoji: '🖼', title: '다른 그림을 고를까?', msg: '지금 색칠한 것이 사라져요.',
         okText: '응, 고를래!', cancelText: '아니야',
-        onOk: () => { resetSessionCanvas(); showScreen('templates'); }
+        onOk: () => { resetSessionCanvas(); showScreen('templates'); renderTemplateGrid(); }
       });
-    } else { resetSessionCanvas(); showScreen('templates'); }
+    } else { resetSessionCanvas(); showScreen('templates'); renderTemplateGrid(); }
   });
 
   /* ---------------------------------------------------------------- 이미지 합성/내보내기 */
@@ -1174,6 +1301,22 @@
     }
     ctx.restore();
   }
+  const TPL_PAD = 0.022; /* CSS .template-layer padding: 2.2% 와 같은 값 */
+  function templateFitBox(w, h) {
+    const pad = TPL_PAD * w;
+    return { x: pad, y: pad, w: w - pad * 2, h: h - pad * 2 };
+  }
+  function drawContainedOn(x, img, box, iw, ih, opts) {
+    if (!iw || !ih) return;
+    const sc = Math.min(box.w / iw, box.h / ih);
+    const dw = iw * sc, dh = ih * sc;
+    const dx = box.x + (box.w - dw) / 2, dy = box.y + (box.h - dh) / 2;
+    x.save();
+    if (opts && opts.blend) x.globalCompositeOperation = opts.blend;
+    if (opts && opts.filter) x.filter = opts.filter;
+    x.drawImage(img, dx, dy, dw, dh);
+    x.restore();
+  }
   async function composeImage() {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
@@ -1181,10 +1324,19 @@
     x.drawImage(starterCanvas, 0, 0, W, H);
     x.drawImage(drawCanvas, 0, 0, W, H);
     if (S.mode === 'coloring' && S.template) {
+      const box = templateFitBox(W, H);
       try {
-        const svg = tplSvg(S.template, S.paper === 'night' ? '#FFF3C4' : '#2B2A28');
-        const img = await svgToImage(svg);
-        x.drawImage(img, 0, 0, W, H);
+        const b = tplById(S.template);
+        if (b) {
+          const svg = tplSvg(b, S.paper === 'night' ? '#FFF3C4' : '#2B2A28');
+          const img = await svgToImage(svg);
+          drawContainedOn(x, img, box, 400, 300, null);
+        } else if (S.template.file) {
+          const img = await loadImage(S.template.file);
+          const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+          const night = S.paper === 'night';
+          drawContainedOn(x, img, box, iw, ih, { blend: night ? null : 'multiply', filter: night ? 'invert(1)' : null });
+        }
       } catch (e) {}
     }
     return c;
@@ -1215,7 +1367,15 @@
     x.shadowColor = 'rgba(120,80,20,.28)'; x.shadowBlur = 26; x.shadowOffsetY = 10;
     x.fillStyle = '#FFFFFF'; rr(x, ix - 12, iy - 12, iw + 24, ih + 24, 20); x.fill();
     x.restore();
-    x.save(); rr(x, ix, iy, iw, ih, 10); x.clip(); x.drawImage(img, ix, iy, iw, ih); x.restore();
+    x.save(); rr(x, ix, iy, iw, ih, 10); x.clip();
+    x.fillStyle = '#FFFFFF'; x.fillRect(ix, iy, iw, ih);
+    {
+      const iw0 = img.naturalWidth || img.width || iw, ih0 = img.naturalHeight || img.height || ih;
+      const sc = Math.min(iw / iw0, ih / ih0);
+      const dw = iw0 * sc, dh = ih0 * sc;
+      x.drawImage(img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+    }
+    x.restore();
     x.save(); x.translate(CW / 2, iy - 10); x.rotate(-0.03); x.fillStyle = 'rgba(255,217,138,.95)'; x.fillRect(-72, -15, 144, 30); x.restore();
     x.font = '46px ' + EMOJI_FONT;
     x.textAlign = 'left'; x.fillText('⭐', 66, 120);
@@ -1246,8 +1406,8 @@
     try {
       const comp = await composeImage();
       S.pendingFull = comp.toDataURL('image/png');
-      const tc = document.createElement('canvas'); tc.width = 480; tc.height = 360;
-      tc.getContext('2d').drawImage(comp, 0, 0, 480, 360);
+      const tc = document.createElement('canvas'); tc.width = 480; tc.height = Math.round(480 * comp.height / comp.width);
+      tc.getContext('2d').drawImage(comp, 0, 0, tc.width, tc.height);
       S.pendingThumb = tc.toDataURL('image/jpeg', 0.86);
     } catch (e) {
       toast('미리 그림을 만들지 못했어요. 다시 해 볼까요?');
@@ -1640,13 +1800,17 @@
 
   /* ---------------------------------------------------------------- 시작 */
   buildBrushes(); buildSizes(); buildColors(); buildPapers(); buildStickers();
-  buildTemplateGrid(); buildQuickTitles();
+  buildSquiggleChips(); buildTemplateChips(); buildQuickTitles();
   selectBrush('crayon'); updateSizeUI(); updateColorUI(); setPaper('white');
   updateHistoryButtons();
   showScreen('home');
   refreshHomeCount();
   requestAnimationFrame(fitCanvasFrame);
 
-  /* 테스트용 최소 핸들 (콘솔/검증 스크립트에서 상태 확인) */
-  window.DD = { S, DB, Voice, openFree, openSquiggle, openColoring, openTopic, ensureWheel, renderGallery };
+  /* 테스트·검증용 최소 핸들 (콘솔에서 상태 확인) */
+  window.DD = {
+    S, DB, Voice, openFree, openSquiggle, openColoring, openTopic, ensureWheel, renderGallery, openTemplates,
+    SQUIGGLES: SQ, drawStarterAt: (i) => { drawStarterShape(i); return S.sqIdx; }, getH: () => H,
+    ensureCatalog, renderTemplateGrid, composeImage
+  };
 })();

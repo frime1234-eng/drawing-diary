@@ -1,29 +1,38 @@
-// sw.js — 말하는 그림일기장 서비스 워커 (앱 셸 + 오디오 전체 오프라인 캐시)
+// sw.js — 말하는 그림일기장 v1.1.0 서비스 워커
 //
-// 캐시 대상: 이 앱의 정적 파일 전부
-//   index.html, styles.css, app.js, manifest.json, 아이콘, audio/*.mp3 32개 (guide 12 · topic 20)
-//   → 상대 경로 './' 로 저장하므로 저장소가 어느 주소에 올라가도 그 하위 경로(scope) 안에서만 동작한다.
-// 캐시하지 않음: 이 앱 범위 밖 요청 · 다른 출처 요청 · GET 이외의 요청.
-// 정책:
-//   · install  — APP_SHELL 전체를 미리 받아 캐시 (오프라인에서도 모든 놀이와 소리가 열린다)
-//   · activate — 예전 버전 캐시는 정리
-//   · fetch    — 페이지 이동은 네트워크 우선(실패 시 캐시된 index.html),
+// 캐시 구조
+//   1) APP_SHELL_CACHE  (drawing-diary-shell-v1.1.0)
+//        index.html, styles.css, squiggles.js, app.js, manifest.json, 아이콘,
+//        audio/*.mp3 32개, templates/catalog.json
+//        → install 단계에서 미리 받아 오프라인에서도 모든 놀이와 소리가 열린다.
+//   2) TEMPLATE_CACHE   (drawing-diary-templates-v1.1.0)
+//        templates/img/*, templates/thumb/* (색칠공부 도안 100장 이미지)
+//        → 처음부터 다 받지 않고, 사용자가 도안을 열어 볼 때마다(runtime) 캐시에 담아
+//          한 번 본 도안은 오프라인에서도 다시 열린다. (첫 로딩 속도 유지)
+// 정책
+//   · install  — APP_SHELL 만 미리 캐시
+//   · activate — 이전 버전 캐시 정리 + clients.claim
+//   · fetch    — 페이지 이동은 네트워크 우선(실패 시 캐시된 index.html)
 //                정적 파일은 캐시 우선 + 뒤에서 갱신(stale-while-revalidate)
+// 상대 경로 './' 로 저장하므로 저장소가 어느 하위 주소에 올라가도 동작한다.
 
-const CACHE_VERSION = 'v1.0.0';
+const CACHE_VERSION = 'v1.1.0';
 const CACHE_NAME = `drawing-diary-shell-${CACHE_VERSION}`;
+const TEMPLATE_CACHE = `drawing-diary-templates-${CACHE_VERSION}`;
 const SCOPE_URL = new URL('./', self.location.href);
 
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
+  './squiggles.js',
   './app.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png',
+  './templates/catalog.json',
   './audio/guide_01.mp3',
   './audio/guide_02.mp3',
   './audio/guide_03.mp3',
@@ -58,9 +67,14 @@ const APP_SHELL = [
   './audio/topic_20.mp3'
 ];
 
-// 이 앱 셸 목록에 있는 URL 만 캐시에 쓴다
+// 이 앱 셸 목록에 있는 URL 만 셸 캐시에 쓴다
 const SHELL_URLS = new Set(APP_SHELL.map((p) => new URL(p, self.location.href).href));
 const isShellUrl = (u) => SHELL_URLS.has(u.origin + u.pathname);
+// 도안 이미지(런타임 캐시 대상): scope 아래 templates/ 중 catalog.json 을 제외한 파일
+const isTemplateUrl = (u) => {
+  const base = SCOPE_URL.pathname + 'templates/';
+  return u.pathname.indexOf(base) === 0 && u.pathname.indexOf('catalog.json') === -1;
+};
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -73,7 +87,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== TEMPLATE_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -105,15 +119,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3) 정적 파일(스타일·스크립트·아이콘·오디오): 캐시 우선 + 백그라운드 갱신
-  //    네트워크 응답을 캐시에 쓰는 것은 APP_SHELL 목록의 URL 일 때만
+  // 3) 정적 파일: 캐시 우선 + 백그라운드 갱신
+  //    · APP_SHELL URL  → CACHE_NAME 에 저장
+  //    · templates/ 이미지 → TEMPLATE_CACHE 에 저장 (런타임 캐시)
   event.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req)
         .then((res) => {
-          if (res && res.ok && res.type === 'basic' && isShellUrl(url)) {
+          if (res && res.ok && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            if (isShellUrl(url)) {
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            } else if (isTemplateUrl(url)) {
+              caches.open(TEMPLATE_CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+            }
           }
           return res;
         })
